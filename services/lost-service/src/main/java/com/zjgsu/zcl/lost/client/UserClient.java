@@ -5,24 +5,13 @@ import org.springframework.stereotype.Component;
 
 import java.util.Map;
 
-/**
- * 跨服务调用的门面：对上层只暴露 {@link #checkUserExists(Long)}，内部用 OpenFeign 声明式客户端。
- * <p>失败语义：
- * <ul>
- *   <li>404（用户不存在）→ 返回 false，交给上层按原有业务语义返回 400；</li>
- *   <li>其他 FeignException（5xx、解码失败、请求构造失败）→ {@link UserServiceUnavailableException}，由控制器返回 503；</li>
- *   <li>负载均衡器找不到实例、连接超时等运行时异常 → 同样返回 503。</li>
- * </ul>
- */
+
 @Component
 public class UserClient {
 
     /** 被调用的服务名，与 user-service 的 spring.application.name 一致 */
     public static final String USER_SERVICE_NAME = "user-service";
-
-
     private final UserServiceClient userServiceClient;
-
     public UserClient(UserServiceClient userServiceClient) {
         this.userServiceClient = userServiceClient;
     }
@@ -47,6 +36,20 @@ public class UserClient {
             // 负载均衡器没有可用实例、连接/读取超时等
             throw new UserServiceUnavailableException(
                     "调用 " + USER_SERVICE_NAME + " 失败：" + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * “基础设施层面”的失败：连不上、超时、对方 5xx、无可用实例。
+     *
+     * <p>它只在 {@link UserClient} 里产生，也只被 {@code LostItemController} 捕获，
+     * 所以作为静态内部类放在这里，不再单独占一个文件。
+     * 注意：与“用户不存在（404）”区分开，404 是正常业务结果，不抛这个异常。
+     */
+    public static class UserServiceUnavailableException extends RuntimeException {
+
+        public UserServiceUnavailableException(String message, Throwable cause) {
+            super(message, cause);
         }
     }
 }

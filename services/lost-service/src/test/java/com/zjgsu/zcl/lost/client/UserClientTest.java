@@ -48,7 +48,7 @@ class UserClientTest {
     void throwsUnavailableWhenRemoteReturnsServerError() {
         when(feignClient.findById(1L)).thenThrow(feignException(500));
 
-        UserServiceUnavailableException ex = assertThrows(UserServiceUnavailableException.class,
+        UserClient.UserServiceUnavailableException ex = assertThrows(UserClient.UserServiceUnavailableException.class,
                 () -> userClient.checkUserExists(1L));
 
         assertTrue(ex.getMessage().contains("HTTP 500"), "错误信息应包含对方状态码：" + ex.getMessage());
@@ -60,7 +60,7 @@ class UserClientTest {
         when(feignClient.findById(1L)).thenThrow(new IllegalStateException(
                 "Load balancer does not contain an instance for the service " + UserClient.USER_SERVICE_NAME));
 
-        UserServiceUnavailableException ex = assertThrows(UserServiceUnavailableException.class,
+        UserClient.UserServiceUnavailableException ex = assertThrows(UserClient.UserServiceUnavailableException.class,
                 () -> userClient.checkUserExists(1L));
 
         assertTrue(ex.getMessage().contains("user-service"));

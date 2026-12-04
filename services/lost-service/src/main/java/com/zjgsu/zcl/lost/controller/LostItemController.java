@@ -1,6 +1,6 @@
 package com.zjgsu.zcl.lost.controller;
 
-import com.zjgsu.zcl.lost.client.UserServiceUnavailableException;
+import com.zjgsu.zcl.lost.client.UserClient;
 import com.zjgsu.zcl.lost.model.LostItem;
 import com.zjgsu.zcl.lost.service.LostItemService;
 import org.springframework.http.HttpStatus;
@@ -37,7 +37,7 @@ public class LostItemController {
             body.put("id", saved.getId());
             body.put("message", "发布成功");
             return ResponseEntity.ok(body);
-        } catch (UserServiceUnavailableException e) {
+        } catch (UserClient.UserServiceUnavailableException e) {
             // 依赖服务不可用（例如 Nacos 中 user-service 实例列表为空）
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                     .body(Map.of("error", "依赖服务不可用：" + e.getMessage()));

@@ -22,18 +22,8 @@ import java.security.GeneralSecurityException;
 import java.util.Base64;
 import java.util.Set;
 
-/**
- * 网关鉴权全局过滤器。
- *
- * <p>规则：
- * <ol>
- *   <li>公开路径放行：{@code /api/health}、{@code /actuator/health}、{@code /api/auth/login}；</li>
- *   <li>其余路径必须带合法 {@code Authorization: Bearer <JWT>}，否则 401；</li>
- *   <li>{@code /api/admin/**} 额外要求 {@code role=ADMIN}，否则 403；</li>
- *   <li>验签通过后，<b>先删除</b>客户端可能伪造的身份头（X-User-Id/X-User-Role/X-Username），
- *       再写入网关自己算出的身份头和 HMAC 签名，下游只认这个签名。</li>
- * </ol>
- */
+//网关鉴权全局过滤器
+
 @Component
 public class AuthGlobalFilter implements GlobalFilter, Ordered {
 
@@ -43,7 +33,7 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
     private static final String HEADER_USER_ROLE = "X-User-Role";
     private static final String HEADER_SIGNATURE = "X-Gateway-Signature";
     private static final String ADMIN_PATH_PREFIX = "/api/admin/";
-//白名单：自定义健康检查，健康检查（服务是否还活着），登录
+//白名单：自定义健康检查，健康检查（服务是否还活着），登录。公开路径放行
     private static final Set<String> PUBLIC_PATHS = Set.of(
             "/api/health",
             "/actuator/health",
@@ -68,6 +58,7 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
 
         // 1) 健康检查、登录等公开入口不拦
         if (PUBLIC_PATHS.contains(path) || "OPTIONS".equals(exchange.getRequest().getMethod().name())) {
+            //校验通过放行
             return chain.filter(exchange);
         }
 
@@ -104,7 +95,6 @@ public class AuthGlobalFilter implements GlobalFilter, Ordered {
                     headers.remove(HEADER_USER_ROLE);
                     headers.remove(HEADER_SIGNATURE);
                     // 重新塞入网关验证过的身份信息
-
                     headers.set(HEADER_USER_ID, userId);
                     headers.set(HEADER_USER_NAME, username);
                     headers.set(HEADER_USER_ROLE, role);

@@ -5,6 +5,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.cloud.openfeign.EnableFeignClients;
 
 @SpringBootApplication
+// 扫描 @FeignClient 接口
 @EnableFeignClients
 public class LostServiceApplication {
 
