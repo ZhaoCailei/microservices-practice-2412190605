@@ -64,7 +64,7 @@ Queue: lostfound.admin.audit-pending.queue
         ▼
 admin-service 消费
         │
-        ├─ 成功：写入 audit_tasks，手动 ACK
+        ├─ 成功：写入 audit_tasks，ACK
         └─ 失败：重试；超过次数进入 DLQ
 ```
 
@@ -111,8 +111,8 @@ admin-service 消费
 
 ### 5.2 消费端
 
-- 手动 ACK：业务处理成功后 ACK；
-- 处理失败 `NACK` 并重试，超过重试次数进入死信队列；
+- ACK：业务处理成功后确认；实现使用 Spring 自动 ACK，异常抛出后由容器重试；
+- 处理失败记录日志并重试，超过重试次数进入死信队列；
 - 幂等：以 `lostItemId` 唯一约束或 `eventId` 去重表防止重复消费；
 - 记录日志：`eventId`、`lostItemId`、消费结果、异常堆栈。
 
@@ -143,12 +143,37 @@ audit_tasks:
   created_at
 ```
 
-## 7. 后续落地计划
+## 7. 落地实现（RabbitMQ 集成）
 
-本阶段按图二要求先完成事件设计，后续实践阶段再落地：
+本设计已在仓库中落地，核心文件如下：
 
-1. `compose.yaml` 增加 RabbitMQ 服务；
-2. `lost-service` 增加 RabbitMQ 依赖、事件发布器和事务提交后发送逻辑；
-3. `admin-service` 增加监听器、待审核任务表和幂等处理；
-4. 增加发送/消费测试脚本和运行截图；
-5. 验证：发布失物后，`audit_tasks` 自动出现一条待审核任务。
+| 层 | 文件 | 作用 |
+|---|---|---|
+| Compose | `compose.yaml` 的 `rabbitmq` 服务 | `rabbitmq:4.3.6-management`，5672 与 15672 |
+| 生产端 | `services/lost-service/.../messaging/LostItemEventPublisher.java` | 事务提交后发送事件 |
+| 生产端 | `services/lost-service/.../messaging/RabbitMqConfig.java` | 声明 Exchange/Queue、JSON 转换、发布确认 |
+| 消费端 | `services/admin-service/.../messaging/LostItemPublishedEventConsumer.java` | 监听队列、幂等创建待审核任务 |
+| 消费端 | `services/admin-service/.../model/AuditTask.java` | `audit_tasks` 表，状态 `PENDING` |
+| 验证 | `scripts/rabbitmq-test.sh` | 正常消费 + 非法事件进入 DLQ 的端到端验证 |
+
+### 7.1 生产端
+
+- `LostItemService` 在 `entityManager.persist(item)` 后调用 `publishAfterCommit`；
+- 使用 `TransactionSynchronizationManager` 在事务提交后才发送；
+- 发送前构造 `LostItemPublishedEvent`，字段与本文第 4 节一致；
+- `RabbitTemplate` 开启 `mandatory`，并注册 confirm/return 回调，发送失败写错误日志。
+
+### 7.2 消费端
+
+- `@RabbitListener(queues = "lostfound.admin.audit-pending.queue")` 接收事件；
+- 校验 `eventId`、`payload.lostItemId`，字段不完整时抛出 `AmqpRejectAndDontRequeueException`；
+- 按 `eventId`、`lostItemId` 做幂等判断；
+- 成功时插入 `audit_tasks`，状态 `PENDING`；容器按自动 ACK 模式确认消息；
+- 数据库异常记录日志并抛出，由 Spring Retry 重试，重试 3 次后进入 DLQ。
+
+### 7.3 失败处理
+
+- 消费端配置 `spring.rabbitmq.listener.simple.retry`：首次失败后最多重试 3 次，退避重试；
+- 队列绑定死信交换机 `lostfound.lost-item.dlx` 和死信队列 `lostfound.admin.audit-pending.dlq`；
+- 非法事件不会无限重入主队列，经过重试后被拒绝并进入死信队列；
+- 生产端发送失败只记录日志，不回滚已提交的失物数据。

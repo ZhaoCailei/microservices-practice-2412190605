@@ -1,6 +1,7 @@
 package com.zjgsu.zcl.lost.service;
 
 import com.zjgsu.zcl.lost.client.UserClient;
+import com.zjgsu.zcl.lost.messaging.LostItemEventPublisher;
 import com.zjgsu.zcl.lost.model.LostItem;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -11,12 +12,14 @@ import org.springframework.stereotype.Service;
 public class LostItemService {
 
     private final UserClient userClient;
+    private final LostItemEventPublisher eventPublisher;
 
     @PersistenceContext
     private EntityManager entityManager;
 
-    public LostItemService(UserClient userClient) {
+    public LostItemService(UserClient userClient, LostItemEventPublisher eventPublisher) {
         this.userClient = userClient;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -28,6 +31,8 @@ public class LostItemService {
         }
 
         entityManager.persist(item);
+        // 事务提交后发送领域事件；发送失败记录日志，不影响已落库的失物
+        eventPublisher.publishAfterCommit(item);
         return item;
     }
 }

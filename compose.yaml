@@ -52,6 +52,29 @@ services:
       timeout: 5s
       retries: 5
 
+  # =========== RabbitMQ 消息中间件 ===========
+  rabbitmq:
+    image: rabbitmq:4.3.6-management
+    environment:
+      # 默认账号只用于本地演示；真实密码可通过 .env 覆盖
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-lostfound}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-lostfound_pwd}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VHOST:-/}
+    ports:
+      # 只绑定本机回环地址：5672 给服务连接，15672 是管理控制台
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    networks:
+      - micro-net
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
   # =========== 微服务 ===========
   # 用户服务公共配置：两个实例共用，注册到同一个服务名 user-service
   user-service:
@@ -125,11 +148,19 @@ services:
       NACOS_PASSWORD: ${NACOS_PASSWORD}
       NACOS_GROUP: ${NACOS_GROUP:-ZCL_GROUP}
       NACOS_CONFIG_NAMESPACE: ${NACOS_CONFIG_NAMESPACE:-zcl-dev}
+      # RabbitMQ：生产失物发布事件
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USER:-lostfound}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-lostfound_pwd}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
 
     depends_on:
       nacos:
         condition: service_started
       lost-db:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
       user-service:
         condition: service_started
@@ -150,10 +181,18 @@ services:
       NACOS_PASSWORD: ${NACOS_PASSWORD}
       NACOS_GROUP: ${NACOS_GROUP:-ZCL_GROUP}
       NACOS_CONFIG_NAMESPACE: ${NACOS_CONFIG_NAMESPACE:-zcl-dev}
+      # RabbitMQ：消费失物发布事件
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USER:-lostfound}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-lostfound_pwd}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
     depends_on:
       nacos:
         condition: service_started
       admin-db:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     networks:
       - micro-net
@@ -213,5 +252,6 @@ volumes:
   user-db-data:
   lost-db-data:
   admin-db-data:
+  rabbitmq-data:
   nacos-data:
   nacos-logs:

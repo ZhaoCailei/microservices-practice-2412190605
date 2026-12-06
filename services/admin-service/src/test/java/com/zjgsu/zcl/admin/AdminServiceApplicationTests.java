@@ -14,7 +14,10 @@ import org.springframework.boot.test.context.SpringBootTest;
 		"spring.datasource.username=sa",
 		"spring.datasource.password=",
 		"spring.jpa.hibernate.ddl-auto=create-drop",
-		"spring.sql.init.mode=never"
+		"spring.sql.init.mode=never",
+		// 测试不启动 RabbitMQ 监听器，也不创建 RabbitAdmin 连接
+		"spring.rabbitmq.listener.simple.auto-startup=false",
+		"spring.rabbitmq.dynamic=false"
 })
 class AdminServiceApplicationTests {
 

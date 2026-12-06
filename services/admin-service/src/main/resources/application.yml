@@ -20,6 +20,24 @@ spring:
         username: ${NACOS_USERNAME:nacos}
         password: "${NACOS_PASSWORD:}"
         namespace: ${NACOS_CONFIG_NAMESPACE:}
+  # RabbitMQ：失物发布事件的消费端配置
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:lostfound}
+    password: "${RABBITMQ_PASSWORD:lostfound_pwd}"
+    virtual-host: "${RABBITMQ_VHOST:/}"
+    listener:
+      simple:
+        # 先尝试自动 ACK；抛异常时由容器重试，超过次数进入死信队列
+        acknowledge-mode: auto
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 1s
+          multiplier: 2
+          max-interval: 5s
   datasource:
     # 本机跑用 localhost；docker compose 里通过 DB_HOST=admin-db 覆盖
     url: jdbc:mysql://${DB_HOST:localhost}:3306/admin_db?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&createDatabaseIfNotExist=true

@@ -21,6 +21,16 @@ spring:
         password: "${NACOS_PASSWORD:}"
         namespace: ${NACOS_CONFIG_NAMESPACE:}
     # OpenFeign 超时配置已迁到 Nacos（lost-service.yaml），此处不再写死
+  # RabbitMQ：失物发布事件的生产端配置
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:lostfound}
+    password: "${RABBITMQ_PASSWORD:lostfound_pwd}"
+    virtual-host: "${RABBITMQ_VHOST:/}"
+    # 发布确认 + 路由失败返回，配合 RabbitTemplate 的回调记录日志
+    publisher-confirm-type: correlated
+    publisher-returns: true
   datasource:
     # 本机跑用 localhost；docker compose 里通过 DB_HOST=lost-db 覆盖
     url: jdbc:mysql://${DB_HOST:localhost}:3306/lost_db?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&createDatabaseIfNotExist=true

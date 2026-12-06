@@ -16,7 +16,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 		"spring.datasource.username=sa",
 		"spring.datasource.password=",
 		"spring.jpa.hibernate.ddl-auto=create-drop",
-		"spring.sql.init.mode=never"
+		"spring.sql.init.mode=never",
+		// 测试不创建 RabbitAdmin 连接，也不依赖真实 RabbitMQ
+		"spring.rabbitmq.dynamic=false"
 })
 class LostServiceApplicationTests {
 
