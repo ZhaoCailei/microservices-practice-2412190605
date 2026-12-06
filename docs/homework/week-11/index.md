@@ -240,20 +240,115 @@ lostfound.admin.audit-pending.dlq         1         0
 
 ### 2.5 截图
 
-截图统一放到 `docs/homework/week-11/screenshots/`，建议：
+截图统一放到 `docs/homework/week-11/screenshots/`，当前已保存：
 
 ```text
-02-rabbitmq-queues.png       # RabbitMQ 管理台，能看到业务 Exchange/Queue
-03-producer-log.png          # lost-service 发送事件日志
-04-consumer-audit-task.png   # admin-service 消费日志 + audit_tasks 查询结果
-05-dlq.png                   # 死信队列 / 非法事件日志
-06-rabbitmq-test-pass.png    # 测试脚本 PASS 输出
+rabbitmq-queues.png       # RabbitMQ 队列消息数、消费者数（命令行）
+consumer-audit-task.png   # audit_tasks 异步生成的 PENDING 记录
+dlq.png                   # 死信队列消息数
+rabbitmq-test-pass.png    # 测试脚本 PASS 输出
 ```
 
-<!-- 截图完成后取消注释：
-![RabbitMQ 队列](screenshots/02-rabbitmq-queues.png)
-![生产者日志](screenshots/03-producer-log.png)
-![消费者与待审核任务](screenshots/04-consumer-audit-task.png)
-![死信队列](screenshots/05-dlq.png)
-![测试脚本结果](screenshots/06-rabbitmq-test-pass.png)
--->
+建议再补一张 RabbitMQ **管理界面 Queues and Streams** 页面截图，以及一张同时包含 lost-service 发送日志和 admin-service 消费日志的截图。
+
+当前已保存的截图：
+
+![RabbitMQ 队列](screenshots/rabbitmq-queues.png)
+![异步审核任务](screenshots/consumer-audit-task.png)
+![死信队列](screenshots/dlq.png)
+![测试脚本结果](screenshots/rabbitmq-test-pass.png)
+
+## 3. 可观察证据
+
+本小题要求至少提供两项证据，这里记录三项：RabbitMQ 管理界面队列、服务日志、API 调用后的异步结果。
+
+### 3.1 证据一：RabbitMQ 管理界面队列
+
+打开 `http://localhost:15672`，进入 **Queues and Streams**，可以看到：
+
+- `lostfound.admin.audit-pending.queue`：业务队列，消费者数为 1；
+- `lostfound.admin.audit-pending.dlq`：死信队列，保留非法事件。
+
+也可以用命令查看：
+
+```powershell
+docker compose exec -T rabbitmq rabbitmqctl -q list_queues name messages consumers
+```
+
+实际输出：
+
+```text
+name                                      messages  consumers
+lostfound.admin.audit-pending.queue       0         1
+lostfound.admin.audit-pending.dlq         1         0
+```
+
+对应截图：`rabbitmq-queues.png`。这张目前是命令行输出，若老师要求严格，建议再截一张管理界面 **Queues and Streams** 页面。
+
+### 3.2 证据二：服务日志中的发送和消费
+
+发送日志：
+
+```powershell
+docker compose logs --tail=200 lost-service 2>&1 | Select-String "发送失物发布事件|lostItemId="
+```
+
+实际输出：
+
+```text
+发送失物发布事件成功: eventId=679d4316-9e19-4bb9-bda4-22aebfd52bfb, lostItemId=64, exchange=lostfound.lost-item.exchange, routingKey=lost.item.published
+```
+
+消费日志：
+
+```powershell
+docker compose logs --tail=200 admin-service 2>&1 | Select-String "消费失物发布事件|INVALID_EVENT"
+```
+
+实际输出：
+
+```text
+消费失物发布事件成功: eventId=679d4316-9e19-4bb9-bda4-22aebfd52bfb, lostItemId=64, auditTaskId=1, status=PENDING
+收到非法失物发布事件（INVALID_EVENT），拒绝处理: LostItemPublishedEvent[eventId=null, ...]
+```
+
+对应截图：建议补一张 `producer-consumer-log.png`，把上面的发送和消费两段日志放在同一张图里；`rabbitmq-test-pass.png` 中也包含日志检查通过项。
+
+### 3.3 证据三：API 调用后的异步结果
+
+调用失物发布接口后，同步响应只返回失物 ID；`admin-service` 在约 1 秒后异步写入审核任务。
+
+```text
+POST /api/lost-items
+→ HTTP 200，失物 ID=64
+
+lost-service  08:05:02.456  发送失物发布事件成功，lostItemId=64
+admin-service 08:05:03.259  消费成功，auditTaskId=1，status=PENDING
+```
+
+查询 `audit_tasks`：
+
+```powershell
+docker compose exec -T admin-db mysql -uadmin_app -padmin_app_pwd --default-character-set=utf8mb4 admin_db -e "select id,lost_item_id,status,event_id,created_at from audit_tasks order by id desc limit 5"
+```
+
+实际结果：
+
+```text
+id  lost_item_id  status   event_id                              created_at
+1   64            PENDING  679d4316-9e19-4bb9-bda4-22aebfd52bfb  2026-12-04 08:05:03.153499
+```
+
+对应截图：`consumer-audit-task.png`；完整自动化验证见 `rabbitmq-test-pass.png`。
+
+### 3.4 复现方法
+
+```powershell
+docker compose up -d --build rabbitmq lost-service admin-service
+```
+
+```bash
+bash scripts/rabbitmq-test.sh
+```
+
+脚本会依次检查 RabbitMQ、两个服务、业务队列、正常消费、`audit_tasks` 记录、发送/消费日志和死信队列，最终输出 `PASS=11  FAIL=0`。
