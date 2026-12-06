@@ -247,6 +247,7 @@ rabbitmq-queues.png       # RabbitMQ 队列消息数、消费者数（命令行�
 consumer-audit-task.png   # audit_tasks 异步生成的 PENDING 记录
 dlq.png                   # 死信队列消息数
 rabbitmq-test-pass.png    # 测试脚本 PASS 输出
+message-test-pass.png     # bash scripts/message-test.sh 的 PASS 输出（待补）
 ```
 
 建议再补一张 RabbitMQ **管理界面 Queues and Streams** 页面截图，以及一张同时包含 lost-service 发送日志和 admin-service 消费日志的截图。
@@ -352,3 +353,87 @@ bash scripts/rabbitmq-test.sh
 ```
 
 脚本会依次检查 RabbitMQ、两个服务、业务队列、正常消费、`audit_tasks` 记录、发送/消费日志和死信队列，最终输出 `PASS=11  FAIL=0`。
+
+## 4. 测试
+
+本小题提供单元测试和端到端脚本两层验证。
+
+实现思路：单元测试用 Mockito 隔离数据库，验证消费者在正常、重复和非法事件下的分支；端到端脚本连接真实 RabbitMQ/MySQL，通过 HTTP 发布失物并轮询 `audit_tasks`，再向交换机发送非法事件验证重试和死信队列。
+
+### 4.1 消息相关单元测试
+
+测试类：
+
+`services/admin-service/src/test/java/com/zjgsu/zcl/admin/messaging/LostItemPublishedEventConsumerTest.java`
+
+覆盖 4 个场景：
+
+1. 正常事件：创建 `PENDING` 审核任务；
+2. 重复 `eventId`：幂等跳过，不重复插入；
+3. 重复 `lostItemId`：幂等跳过；
+4. 非法事件：字段缺失时拒绝处理。
+
+运行：
+
+```powershell
+mvn -f services/admin-service/pom.xml test -Dtest=LostItemPublishedEventConsumerTest
+```
+
+实际结果：
+
+```text
+Tests run: 4, Failures: 0, Errors: 0, Skipped: 0
+-- in com.zjgsu.zcl.admin.messaging.LostItemPublishedEventConsumerTest
+```
+
+### 4.2 端到端异步流程测试
+
+脚本入口：
+
+```bash
+bash scripts/message-test.sh
+```
+
+该脚本复用 `scripts/rabbitmq-test.sh` 的完整验证逻辑，实际检查：
+
+- RabbitMQ 管理端可访问；
+- `lostfound.admin.audit-pending.queue` 已声明；
+- 正常发布失物后，`admin-service` 消费并创建 `audit_tasks`；
+- `lost-service` 和 `admin-service` 日志中能找到同一个 `lostItemId`；
+- 非法事件经过重试后进入死信队列。
+
+实际输出（2026-12-06 运行）：
+
+```text
+2. 正常发布：生产事件 → 消费事件 → 生成待审核任务
+  发布前 audit_tasks 行数: 4
+  [PASS] 失物发布成功（HTTP 200，失物 ID=68）
+  [PASS] admin-service 已消费并创建待审核任务（PENDING，eventId=e12164e7-8af9-48ae-af6f-c941bee359fc）
+  [PASS] admin-service 日志包含消费记录（lostItemId=68）
+  [PASS] lost-service 日志包含发送记录（lostItemId=68）
+3. 异常事件：消费者报错并进入死信队列
+  发送前死信队列消息数: 4
+  [PASS] 非法事件已路由到业务交换机
+  [PASS] 非法事件进入死信队列（4 → 5）
+  [PASS] admin-service 已记录非法事件错误日志（INVALID_EVENT）
+============================================================
+结果：PASS=11  FAIL=0
+============================================================
+```
+
+### 4.3 完整测试结果
+
+```text
+lost-service  ：Tests run: 5, Failures: 0, Errors: 0, Skipped: 0
+admin-service ：Tests run: 11, Failures: 0, Errors: 0, Skipped: 0
+RabbitMQ 脚本 ：PASS=11, FAIL=0
+```
+
+### 4.4 截图
+
+建议保存为 `docs/homework/week-11/screenshots/message-test-pass.png`：
+
+```text
+bash scripts/message-test.sh
+结果：PASS=11  FAIL=0
+```
