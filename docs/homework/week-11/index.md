@@ -53,7 +53,7 @@
 1. `lost-service` 在失物保存事务提交后发布事件，避免事务回滚但消息已发出；
 2. 消息通过 topic Exchange 按 `lost.item.published` 路由到待审核队列；
 3. `admin-service` 消费后按 `lostItemId` 幂等创建待审核任务；
-4. 消费成功由容器确认（ACK）；失败重试，超过次数进入死信队列；
+4. 消费端配置 `acknowledge-mode: auto`：监听方法正常返回后由 Spring AMQP 容器自动 ACK，业务代码不手动调用 `basicAck`；抛出异常时按 `retry` 配置重试，超过次数后拒绝并进入死信队列；
 5. 发布端开启 publisher confirm，消息持久化，保证可追踪。
 
 RabbitMQ 集成与生产/消费代码已在本页第 2 节落地。

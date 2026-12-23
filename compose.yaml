@@ -134,6 +134,32 @@ services:
     networks:
       - micro-net
 
+  user-service-c:
+    build:
+      context: ./services/user-service
+    ports:
+      - "18082:8081" # 实例 B：宿主 18081 -> 容器 8081
+    environment:
+      DB_USER: ${USER_DB_USER:-user_app}
+      SPRING_DATASOURCE_PASSWORD: ${USER_DB_PASSWORD:-user_app_pwd}
+      DB_HOST: user-db
+      NACOS_SERVER_ADDR: ${NACOS_SERVER_ADDR:-nacos:8848}
+      NACOS_USERNAME: ${NACOS_USERNAME:-nacos}
+      NACOS_PASSWORD: ${NACOS_PASSWORD}
+      NACOS_GROUP: ${NACOS_GROUP:-ZCL_GROUP}
+      NACOS_CONFIG_NAMESPACE: ${NACOS_CONFIG_NAMESPACE:-zcl-dev}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRATION_SECONDS: ${JWT_EXPIRATION_SECONDS:-3600}
+      GATEWAY_SHARED_SECRET: ${GATEWAY_SHARED_SECRET}
+      INSTANCE_ID: user-service-c-1
+    depends_on:
+      nacos:
+        condition: service_started
+      user-db:
+        condition: service_healthy
+    networks:
+      - micro-net
+
   lost-service:
     build:
       context: ./services/lost-service
@@ -187,6 +213,39 @@ services:
       RABBITMQ_USERNAME: ${RABBITMQ_USER:-lostfound}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-lostfound_pwd}
       RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
+      INSTANCE_ID: admin-service-1
+    depends_on:
+      nacos:
+        condition: service_started
+      admin-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - micro-net
+
+  # 审核服务实例 B：与实例 A 同一镜像、同一个服务名，共享 admin-db
+  admin-service-b:
+    build:
+      context: ./services/admin-service
+    ports:
+      - "18083:8083" # 实例 B：宿主 18083 -> 容器 8083
+    environment:
+      DB_USER: ${ADMIN_DB_USER:-admin_app}
+      SPRING_DATASOURCE_PASSWORD: ${ADMIN_DB_PASSWORD:-admin_app_pwd}
+      DB_HOST: admin-db
+      NACOS_SERVER_ADDR: ${NACOS_SERVER_ADDR:-nacos:8848}
+      NACOS_USERNAME: ${NACOS_USERNAME:-nacos}
+      NACOS_PASSWORD: ${NACOS_PASSWORD}
+      NACOS_GROUP: ${NACOS_GROUP:-ZCL_GROUP}
+      NACOS_CONFIG_NAMESPACE: ${NACOS_CONFIG_NAMESPACE:-zcl-dev}
+      # RabbitMQ：消费失物发布事件
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USER:-lostfound}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-lostfound_pwd}
+      RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
+      INSTANCE_ID: admin-service-b-1
     depends_on:
       nacos:
         condition: service_started

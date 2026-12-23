@@ -64,7 +64,7 @@ Queue: lostfound.admin.audit-pending.queue
         ▼
 admin-service 消费
         │
-        ├─ 成功：写入 audit_tasks，ACK
+        ├─ 成功：写入 audit_tasks，容器自动 ACK
         └─ 失败：重试；超过次数进入 DLQ
 ```
 
@@ -111,7 +111,7 @@ admin-service 消费
 
 ### 5.2 消费端
 
-- ACK：业务处理成功后确认；实现使用 Spring 自动 ACK，异常抛出后由容器重试；
+- ACK：配置为 `acknowledge-mode: auto`；业务方法正常返回后由 Spring AMQP 容器自动确认，业务代码不手动调用 `basicAck`；异常抛出后由容器重试；
 - 处理失败记录日志并重试，超过重试次数进入死信队列；
 - 幂等：以 `lostItemId` 唯一约束或 `eventId` 去重表防止重复消费；
 - 记录日志：`eventId`、`lostItemId`、消费结果、异常堆栈。
@@ -128,9 +128,9 @@ admin-service 消费
 
 1. 校验 `eventType`、`eventVersion`、`lostItemId`；
 2. 按 `lostItemId` 查询是否已有待审核任务；
-3. 已存在则直接 ACK（幂等）；
+3. 已存在则直接返回，由容器自动 ACK（幂等）；
 4. 不存在则插入待审核任务，状态为 `PENDING`；
-5. 插入成功后 ACK；失败则重试或进入 DLQ。
+5. 插入成功后正常返回，由容器自动 ACK；失败则重试或进入 DLQ。
 
 待审核任务建议字段：
 

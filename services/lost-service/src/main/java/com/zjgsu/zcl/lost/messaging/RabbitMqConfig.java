@@ -42,11 +42,13 @@ public class RabbitMqConfig {
         return new TopicExchange(RabbitMqConstants.DEAD_LETTER_EXCHANGE, true, false);
     }
 
+    //保存失败消息，方便排查和重放。
     @Bean
     public Queue lostItemDeadLetterQueue() {
         return QueueBuilder.durable(RabbitMqConstants.DEAD_LETTER_QUEUE).build();
     }
 
+    // @Qualifier 的作用：容器里有两个 Queue Bean 和两个 TopicExchange Bean，按类型注入会产生歧义，所以用 Bean 名称明确指定
     @Bean
     public Binding lostItemPublishedBinding(
             @Qualifier("lostItemPublishedQueue") Queue queue,
@@ -67,6 +69,7 @@ public class RabbitMqConfig {
      * <p>消费者方法参数已经声明了具体 DTO 类型，所以优先使用“方法签名推断类型”，
      * 不依赖生产者的 Java 类名，避免两个服务包名不同导致反序列化失败。
      */
+    //JSON 消息转换器，让 RabbitMQ 消息在 Java 对象和 JSON 之间自动转换。
     @Bean
     public JacksonJsonMessageConverter jacksonJsonMessageConverter(JsonMapper jsonMapper) {
         JacksonJsonMessageConverter converter = new JacksonJsonMessageConverter(jsonMapper);
@@ -82,14 +85,18 @@ public class RabbitMqConfig {
     public RabbitTemplate rabbitTemplate(ConnectionFactory connectionFactory,
                                          JacksonJsonMessageConverter converter) {
         RabbitTemplate template = new RabbitTemplate(connectionFactory);
+        //mandatory 的作用是：如果消息到达 Exchange 后找不到匹配的队列，RabbitMQ 会把消息退回给生产者，而不是直接丢弃
         template.setMessageConverter(converter);
+
         template.setMandatory(true);
 
+        //回调在 RabbitMQ 返回确认结果时触发。
         template.setConfirmCallback((correlation, ack, cause) -> {
             if (!ack) {
                 log.error("RabbitMQ 未确认消息: correlation={}, cause={}", correlation, cause);
             }
         });
+        //这个回调在消息无法路由到队列、被 RabbitMQ 退回时触发。
         template.setReturnsCallback(returned -> log.error(
                 "消息未路由到队列: exchange={}, routingKey={}, replyText={}",
                 returned.getExchange(), returned.getRoutingKey(), returned.getReplyText()));
